@@ -51,6 +51,10 @@ rule qc_report:
     input:
         plots=rules.plot_gf.output,
         validation=sp_file("qc/validation.txt"),
+        snp_prefilter=sp_file("genotypes/snp_prefilter_summary.tsv"),
+        thinning=sp_file("genotypes/thinning.tsv"),
+        structure_prefilter=sp_file("genotypes/structure_prefilter_summary.tsv"),
+        structure_thinning=sp_file("genotypes/structure_thinning.tsv"),
         snp_filter=sp_file("genotypes/snp_filter_summary.tsv"),
         pop_counts=sp_file("genotypes/pop_counts.tsv"),
         sites=sp_file("env_sites.tsv"),
@@ -119,7 +123,9 @@ rule qc_report:
         "../envs/r_gf.yaml"
     shell:
         "Rscript {SCRIPTS}/qc_report.R --species='{params.label}' --spdir={params.spdir} "
-        "--validation={input.validation} --snp_filter={input.snp_filter} --pop_counts={input.pop_counts} "
+        "--validation={input.validation} --snp_prefilter={input.snp_prefilter} --thinning={input.thinning} "
+        "--structure_prefilter={input.structure_prefilter} --structure_thinning={input.structure_thinning} "
+        "--snp_filter={input.snp_filter} --pop_counts={input.pop_counts} "
         "--env_sites={input.sites} --predictors={input.predictors} --tuning={input.tuning} "
         "--ntree={input.ntree} --summary={input.summary} --pvals={input.pvals} {params.thr} "
         "--heatmap={input.heatmap} --snp_pvals={input.snp_pvals} --unmapped={input.unmapped} {params.refit} "

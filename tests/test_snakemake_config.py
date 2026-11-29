@@ -39,7 +39,9 @@ def test_default_dag():
               ".test/results/spB/pca/sample_scores.tsv", ".test/results/spB/pca/population_check.tsv",
               ".test/results/spA/admixture/runs/K3/rep3/geno.3.Q", ".test/results/spA/admixture/ancestry_K1.tsv",
               ".test/results/spB/admixture/admixture_selected_k.png",
-              ".test/results/spB/admixture/pong/output/result_summary.txt"):
+              ".test/results/spB/admixture/pong/output/result_summary.txt",
+              ".test/results/spA/genotypes/filtered.vcf.gz", ".test/results/spB/genotypes/thinning.tsv",
+              ".test/results/spA/genotypes/filtered_structure.vcf.gz"):
         assert f in files
     # one ADMIXTURE run per K (1-3) and replicate (3) for each species
     assert sum(f.endswith(".Q") and "/admixture/runs/" in f for f in files) == 2 * 3 * 3
@@ -51,6 +53,8 @@ def test_default_dag():
 @pytest.mark.parametrize("config,outdir", [
     (["use_all_predictors=true"], ".test/results_all_predictors"),
     (["importance_floor=0.07"], ".test/results_importance_floor0.07"),
+    (["thin_per_locus=false"], ".test/results_no_thinning"),
+    (["use_all_predictors=true", "thin_per_locus=false"], ".test/results_all_predictors_no_thinning"),
 ])
 def test_alternative_runs_use_own_directory(config, outdir):
     files = dag_files(*config)
@@ -65,6 +69,7 @@ def test_alternative_runs_use_own_directory(config, outdir):
 
 @pytest.mark.parametrize("config,message", [
     (["importance_floor=1.5"], "importance_floor must be a fraction"),
+    (["genotypes={'min_ind_per_pop': 5, 'structure_maf': 0.6}"], "structure_maf must be in"),
     (["importance_floor=0.01", "use_all_predictors=true"], "cannot be combined"),
     (["predictors={'rank_by': 'bogus'}"], "rank_by must be"),
     (["gf={'refit_significant': {'subdir': 'a/b'}}"], "plain directory name"),

@@ -17,6 +17,10 @@
 #       predictor selection as usual, then drop kept variables whose share of the
 #       summed screening importance is below 1%; results go to
 #       <outdir>_importance_floor0.01. Default: no floor.
+#   sbatch run_slurm.sh --no-thinning
+#       use every SNP instead of one SNP per locus (VCF ID) for gradient forest,
+#       the PCA and ADMIXTURE; results go to <outdir>_no_thinning (combinable with
+#       the options above, e.g. results_all_predictors_no_thinning)
 #
 # Rules that need internet (install_gf, get_boundaries) are local rules; run
 # them once on a login node first:
@@ -35,6 +39,7 @@ for a in "$@"; do
     --use-all-predictors) extra_config+=(use_all_predictors=true) ;;
     --importance-floor=*) extra_config+=("importance_floor=${a#*=}") ;;
     --importance-floor) want_floor=1 ;;
+    --no-thinning) extra_config+=(thin_per_locus=false) ;;
     *) args+=("$a") ;;
   esac
 done

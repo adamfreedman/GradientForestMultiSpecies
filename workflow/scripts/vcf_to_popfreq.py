@@ -1,9 +1,10 @@
 #!/usr/bin/env python
 """Population allele frequencies from a VCF, as gradient forest response variables.
 
-Keeps biallelic SNPs; drops populations with fewer than --min-ind-per-pop
+Input: the gradient forest SNP set (filter_snps.py: no singletons, no MAF filter,
+one SNP per locus by default). Keeps biallelic SNPs; drops populations with fewer than --min-ind-per-pop
 individuals. No MAF or missingness filter: gradient forest itself leaves out
-SNPs without enough signal (R^2 <= 0). The only SNPs dropped are those with no
+SNPs without enough signal (R^2 <= 0). The only SNPs dropped here are those with no
 called genotype in some population (frequency undefined) and those with no
 frequency variation among populations (nothing to model).
 Frequencies are of the globally minor allele.

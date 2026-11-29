@@ -6,7 +6,7 @@ source(file.path(this_dir, "gf_common.R"))
 suppressPackageStartupMessages(library(ggplot2))
 
 opt <- parse_args()
-need(opt, c("species", "spdir", "validation", "snp_filter", "pop_counts", "env_sites",
+need(opt, c("species", "spdir", "validation", "snp_prefilter", "thinning", "structure_prefilter", "structure_thinning", "snp_filter", "pop_counts", "env_sites",
             "predictors", "heatmap", "tuning", "ntree", "summary", "pvals", "snp_pvals", "unmapped",
             "out", "out_tuning_png"))
 sp <- opt$species
@@ -66,6 +66,19 @@ dropped <- setdiff(sites$popid, pops$popid)
 if (length(dropped)) warnings <- c(warnings, sprintf("Populations dropped for too few individuals: %s",
                                                      paste(dropped, collapse = ", ")))
 snpf <- fread(opt$snp_filter)
+# SNP filter counts for the two SNP sets: gradient forest and the PCA/ADMIXTURE set
+pre_gf <- fread(opt$snp_prefilter)
+pre_st <- fread(opt$structure_prefilter)
+snp_pre <- merge(pre_gf[, .(category, gradient_forest = n_snps)], pre_st[, .(category, pca_admixture = n_snps)],
+                 by = "category", all = TRUE, sort = FALSE)
+snp_pre[is.na(gradient_forest), gradient_forest := 0L]  # gradient forest has no below_maf step
+snp_pre <- snp_pre[order(match(category, pre_st$category))]
+thin_tabs <- list(gradient_forest = fread(opt$thinning, colClasses = "character"),
+                  pca_admixture = fread(opt$structure_thinning, colClasses = "character"))
+thin_val <- function(x, set = "gradient_forest") {
+  v <- thin_tabs[[set]][item == x, value]
+  if (length(v)) v else "0"
+}
 unm <- fread(opt$unmapped, colClasses = "character")
 snp_p <- fread(opt$snp_pvals)
 snp_n <- snp_p$n_random[1]
@@ -318,11 +331,41 @@ if (!is_refit && !is.null(opt$stability_vars) && nzchar(opt$stability_vars)) {
                       stab_legend, html_table(sv), sites_legend, html_table(ss))
 }
 
+fmt_n <- function(x) format(as.numeric(x), big.mark = ",")
+thin_txt <- thin_val("thinning")
+thin_on <- startsWith(thin_txt, "thinned")
+smaf <- as.numeric(thin_val("maf_min", "pca_admixture"))
+maf_txt <- if (smaf > 0) sprintf("MAF &ge; %g%%", 100 * smaf) else "no MAF filter"
+thin_sentence <- function(set) {
+  t <- thin_val("thinning", set)
+  if (startsWith(t, "thinned"))
+    sprintf("%s: %s SNPs on %s loci before thinning, %s after", c(gradient_forest = "gradient forest",
+            pca_admixture = "PCA and ADMIXTURE")[[set]], fmt_n(thin_val("snps_before_thinning", set)),
+            fmt_n(thin_val("loci", set)), fmt_n(thin_val("snps_kept", set)))
+  else NULL
+}
 snp_filter_legend <- legend(
-  "<p>SNPs removed before the analysis. Only SNPs that cannot be analysed are removed: those with no genotype data ",
-  "in some population (so no allele frequency there) and those with the same allele frequency in every population ",
-  "(nothing to explain). There is no filter on allele frequency or missing data; SNPs with too little information ",
-  "simply do not enter the model.</p>")
+  "<p>SNP filters, applied in the order of the first table's rows, counted over the individuals mapped to a ",
+  "population. Both SNP sets drop sites that are not biallelic SNPs, then SNPs whose minor allele is absent ",
+  "(monomorphic) or carried by a single gene copy (singleton). ",
+  sprintf("The <b>PCA and ADMIXTURE</b> set also drops SNPs with a minor allele frequency below the cut-off (%s; same for every species). ", maf_txt),
+  "The <b>gradient forest</b> set has no MAF filter, so alleles confined to one or a few small populations are kept. ",
+  sprintf("<b>Linkage: %s.</b> ", esc(thin_txt)),
+  if (thin_on) paste0("SNPs on the same RAD locus (same VCF ID) are linked, so one SNP per locus is kept, after the ",
+                      "MAF filter (a locus stays if any of its SNPs passes): ",
+                      paste(c(thin_sentence("gradient_forest"), thin_sentence("pca_admixture")), collapse = "; "), ". ")
+  else if (startsWith(thin_txt, "not thinned (thinning turned off)"))
+    sprintf("Every SNP is used (run with --no-thinning): %s SNPs on %s loci in the gradient forest set, so SNPs on one locus count several times. ",
+            fmt_n(thin_val("snps_before_thinning")), fmt_n(thin_val("loci")))
+  else "",
+  "</p><p>Second table: SNPs then removed for gradient forest only: those with no genotype data in some population ",
+  "(so no allele frequency there) and those with the same allele frequency in every population (nothing to explain). ",
+  "SNPs with too little information simply do not enter the model.</p>",
+  tech("SNP sets: <code>genotypes/filtered.vcf.gz</code> (gradient forest) and <code>genotypes/filtered_structure.vcf.gz</code> ",
+       "(PCA, ADMIXTURE); counts in <code>genotypes/snp_prefilter_summary.tsv</code> and <code>genotypes/thinning.tsv</code> ",
+       "(gradient forest), <code>genotypes/structure_prefilter_summary.tsv</code> and <code>genotypes/structure_thinning.tsv</code> ",
+       "(PCA, ADMIXTURE), and <code>genotypes/snp_filter_summary.tsv</code>. MAF is over the called genotypes. The first SNP of each locus ",
+       "that passes the filters is kept; sites without an ID are never thinned. Cut-off: <code>genotypes.structure_maf</code>."))
 
 snp_tests_legend <- legend(
   "<p>Which individual SNPs are associated with the environment more strongly than chance. Only SNPs that entered ",
@@ -358,9 +401,10 @@ if (!is.null(opt$pca_png)) {
     "placed at the median of its individuals (each PC separately). Individuals of the same population usually ",
     "cluster together. Black rings mark individuals flagged as sitting with another population (table below); ",
     "an individual near the centre with high missing_frac may simply lack data.</p>",
-    sprintf("<p>%d individuals and %s SNPs (biallelic SNPs variable among these individuals; no MAF or missingness ",
-            pinf[item == "n_individuals", n], format(pinf[item == "snps_used", n], big.mark = ",")),
-    "filter). The table gives the share of the genotype variance captured by the first PCs. Per-individual ",
+    sprintf("<p>%d individuals and %s SNPs (the PCA and ADMIXTURE set of the SNP filtering section: no singletons, %s%s",
+            pinf[item == "n_individuals", n], format(pinf[item == "snps_used", n], big.mark = ","), maf_txt,
+            if (thin_on) ", one SNP per locus" else ""),
+    "). The table gives the share of the genotype variance captured by the first PCs. Per-individual ",
     "coordinates on every PC are in <code>pca/sample_scores.tsv</code>.",
     if (length(not_gf)) sprintf(" Population(s) %s are included here but not in the gradient forest model (too few individuals).",
                                 esc(paste(not_gf, collapse = ", "))),
@@ -421,7 +465,7 @@ if (!is.null(opt$admix_dir)) {
     sprintf("at least %g%% of the runs fall in pong's largest mode", 100 * asel$stable_min_frac)
   admix_legend <- legend(
     "<p>Ancestry proportions estimated by ADMIXTURE for the individuals in the genotype PCA, with the same SNPs ",
-    "(no MAF, missingness or LD filter). Each bar is an individual, and its colours are the proportions of its ",
+    sprintf("(no singletons, %s%s; see SNP filtering). Each bar", maf_txt, if (thin_on) ", one SNP per locus" else ""), " is an individual, and its colours are the proportions of its ",
     "genotypes assigned to each of K ancestral clusters. Individuals are grouped by population (labelled as in the ",
     "PCA plots); populations with similar ancestry are placed next to each other (clustering of the ",
     "population mean proportions at every K up to the selected one), and individuals within a population are sorted by its main cluster.</p>",
@@ -497,7 +541,7 @@ section(if (is_refit) "Predictors (selected from the full model)" else "Predicto
                              "is from the full set of variables.</p>")
         else if (identical(opt$selection, "none")) no_selection_legend else predictors_legend,
         html_table(preds), img(opt$heatmap, "60%"), stab_html),
-section("SNP filtering", snp_filter_legend, html_table(snpf)),
+section("SNP filtering", snp_filter_legend, html_table(snp_pre), html_table(snpf)),
 section("Number of trees", ntree_legend, ntree_txt, html_table(tun), if (!is.null(tun_png)) img(tun_png)),
 pca_html,
 admix_html,

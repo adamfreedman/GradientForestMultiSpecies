@@ -1,4 +1,4 @@
-# Input validation, VCF -> population allele frequencies, and a genotype PCA.
+# Input validation, the SNP filter, VCF -> population allele frequencies, and a genotype PCA.
 
 
 rule validate_inputs:
@@ -25,9 +25,62 @@ rule validate_inputs:
         "--out-sample-pop {output.sample_pop} --out-unmapped {output.unmapped} > {log} 2>&1"
 
 
-rule vcf_to_popfreq:
+rule filter_snps:
+    """SNPs used by gradient forest, the genotype PCA and ADMIXTURE: biallelic SNPs with a
+    minor allele count of at least 2 among the mapped individuals, thinned to one SNP per
+    locus (VCF ID) unless thin_per_locus is false (run_slurm.sh --no-thinning)"""
     input:
         vcf=sample_col("vcf"),
+        sample_pop=sp_dir("qc/sample_pop.tsv"),
+    output:
+        vcf=sp_dir("genotypes/filtered.vcf.gz"),
+        summary=sp_dir("genotypes/snp_prefilter_summary.tsv"),
+        thinning=sp_dir("genotypes/thinning.tsv"),
+    params:
+        thin=int(THIN_PER_LOCUS),
+    resources:
+        mem_mb=4000,
+        runtime=120,
+    log:
+        f"{OUT}/logs/{{species}}/filter_snps.log",
+    conda:
+        "../envs/py_geo.yaml"
+    shell:
+        "python {SCRIPTS}/filter_snps.py --vcf {input.vcf} --sample-pop {input.sample_pop} "
+        "--thin {params.thin} --out-vcf {output.vcf} --out-summary {output.summary} "
+        "--out-thinning {output.thinning} > {log} 2>&1"
+
+
+rule filter_snps_structure:
+    """SNPs for the genotype PCA and ADMIXTURE: as filter_snps (gradient forest), plus MAF >=
+    genotypes.structure_maf, applied before thinning, so a locus is kept whenever any of its
+    SNPs passes"""
+    input:
+        vcf=sample_col("vcf"),
+        sample_pop=sp_dir("qc/sample_pop.tsv"),
+    output:
+        vcf=sp_dir("genotypes/filtered_structure.vcf.gz"),
+        summary=sp_dir("genotypes/structure_prefilter_summary.tsv"),
+        thinning=sp_dir("genotypes/structure_thinning.tsv"),
+    params:
+        thin=int(THIN_PER_LOCUS),
+        maf=STRUCTURE_MAF,
+    resources:
+        mem_mb=4000,
+        runtime=120,
+    log:
+        f"{OUT}/logs/{{species}}/filter_snps_structure.log",
+    conda:
+        "../envs/py_geo.yaml"
+    shell:
+        "python {SCRIPTS}/filter_snps.py --vcf {input.vcf} --sample-pop {input.sample_pop} "
+        "--thin {params.thin} --maf {params.maf} --out-vcf {output.vcf} --out-summary {output.summary} "
+        "--out-thinning {output.thinning} > {log} 2>&1"
+
+
+rule vcf_to_popfreq:
+    input:
+        vcf=rules.filter_snps.output.vcf,
         sample_pop=sp_dir("qc/sample_pop.tsv"),
         sites=sp_dir("env_sites.tsv"),
     output:
@@ -54,7 +107,7 @@ rule vcf_to_popfreq:
 rule genotype_pca:
     """PCA of individual genotypes: population structure and sample QC (not used by GF)."""
     input:
-        vcf=sample_col("vcf"),
+        vcf=rules.filter_snps_structure.output.vcf,
         sample_pop=sp_dir("qc/sample_pop.tsv"),
         sites=sp_dir("env_sites.tsv"),
         pops=sp_dir("genotypes/pop_counts.tsv"),

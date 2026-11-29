@@ -24,6 +24,15 @@ if IMPORTANCE_FLOOR is not None:
         raise ValueError(f"importance_floor must be a fraction in [0, 1), got {_floor!r}")
     if USE_ALL_PREDICTORS:
         raise ValueError("importance_floor applies to predictor selection; it cannot be combined with use_all_predictors")
+# thin_per_locus (default true): one SNP per locus (VCF ID, e.g. a de novo RAD locus) for
+# gradient forest, the PCA and ADMIXTURE. run_slurm.sh --no-thinning (or --config
+# thin_per_locus=false) uses every SNP; results then go to <outdir>..._no_thinning.
+THIN_PER_LOCUS = _flag(config.get("thin_per_locus", True))
+# genotypes.structure_maf: MAF cut-off for the SNPs of the genotype PCA and ADMIXTURE
+# (applied before thinning; gradient forest has no MAF filter). 0 = none.
+STRUCTURE_MAF = float((config.get("genotypes") or {}).get("structure_maf", 0) or 0)
+if not 0 <= STRUCTURE_MAF < 0.5:
+    raise ValueError(f"genotypes.structure_maf must be in [0, 0.5), got {STRUCTURE_MAF}")
 BASE_OUT = config.get("outdir", "results")
 if USE_ALL_PREDICTORS:
     OUT = f"{BASE_OUT}_all_predictors"
@@ -31,6 +40,8 @@ elif IMPORTANCE_FLOOR is not None:
     OUT = f"{BASE_OUT}_importance_floor{IMPORTANCE_FLOOR:g}"
 else:
     OUT = BASE_OUT
+if not THIN_PER_LOCUS:
+    OUT = f"{OUT}_no_thinning"
 ENV_DIR = f"{BASE_OUT}/env"
 
 SAMPLES = (

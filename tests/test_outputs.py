@@ -68,6 +68,22 @@ def test_inputs_and_genotypes(outdir, sp):
     else:
         assert un.empty
     assert "# errors (0)" in open(f"{d}/qc/validation.txt").read()
+    # SNP filters: no singletons; MAF >= 0.02 for the PCA/ADMIXTURE set only; the test VCFs
+    # have a unique ID per SNP, so nothing is thinned
+    sets = {"gf": ("snp_prefilter_summary.tsv", "thinning.tsv"),
+            "structure": ("structure_prefilter_summary.tsv", "structure_thinning.tsv")}
+    pre, thin = {}, {}
+    for k, (fs, ft) in sets.items():
+        pre[k] = dict(read(f"{d}/genotypes/{fs}").values)
+        thin[k] = dict(read(f"{d}/genotypes/{ft}", dtype=str).values)
+        c = pre[k]
+        assert c["total"] == (402 if sp == "spA" else 250)
+        assert c["kept"] == c["total"] - sum(c[x] for x in ("not_biallelic_snp", "monomorphic", "singleton", "below_maf"))
+        assert c["other_snp_on_locus"] == 0 and thin[k]["thinning"].startswith("already one SNP per locus")
+    assert pre["gf"]["below_maf"] == 0 and thin["gf"]["maf_min"] == "0" and thin["structure"]["maf_min"] == "0.02"
+    assert dict(read(f"{d}/genotypes/snp_filter_summary.tsv").values)["total"] == pre["gf"]["kept"]
+    assert dict(read(f"{d}/pca/pca_info.tsv").values)["snps_total"] == pre["structure"]["kept"]
+    assert "Linkage: already one SNP per locus" in open(f"{d}/qc.html").read()
 
 
 @pytest.mark.parametrize("outdir,sp", SP_CASES)
@@ -123,7 +139,7 @@ def test_admixture(outdir, sp):
     assert ("ADMIXTURE: K = " in html) == (sel.stable == "no")  # warning only when not stable
     if sel.stable == "no" and sel.K_minus_1_stable == "no":
         assert f"largest stable K below {sel.K_cv}" in html
-    assert "ADMIXTURE" not in open(os.path.join(existing(outdir), sp, "refit_sigvars", "qc_refit.html")).read()
+    assert "<h2>ADMIXTURE</h2>" not in open(os.path.join(existing(outdir), sp, "refit_sigvars", "qc_refit.html")).read()
 
 
 def selected_vars(d):

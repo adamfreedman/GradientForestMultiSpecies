@@ -4,11 +4,11 @@
 
 
 rule admixture_input:
-    """VCF -> PLINK bed for ADMIXTURE: the genotype PCA's individuals (every sample mapped
-    to a population with coordinates) and biallelic SNPs variable among them. ADMIXTURE
+    """filtered VCF -> PLINK bed for ADMIXTURE: the genotype PCA's individuals (every sample
+    mapped to a population with coordinates) and SNPs (filter_snps, PCA/ADMIXTURE set). ADMIXTURE
     only accepts integer chromosome codes; it does not use them, so all are set to 1."""
     input:
-        vcf=sample_col("vcf"),
+        vcf=rules.filter_snps_structure.output.vcf,
         sample_pop=sp_dir("qc/sample_pop.tsv"),
     output:
         bed=sp_dir("admixture/input/geno.bed"),
