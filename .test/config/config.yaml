@@ -29,6 +29,7 @@ predictors:
 
 genotypes:
   min_ind_per_pop: 5      # spA overrides with 4 in the sample sheet
+  structure_maf: 0.02
 
 admixture:
   enabled: true

@@ -69,8 +69,22 @@ predictors:
 genotypes:
   min_ind_per_pop: 5          # populations with fewer genotyped individuals are dropped;
                               # default for species with no min_ind_per_pop in the sample sheet
-  # no MAF or missingness filters: gradient forest leaves out SNPs without signal
-  # (R^2 <= 0), and only SNPs in the model are tested
+  # SNP filter (results/<species>/genotypes/), applied in this order: biallelic SNPs;
+  # singletons removed (minor allele count >= 2 among the individuals mapped to a
+  # population); for the genotype PCA and ADMIXTURE only, MAF >= structure_maf; then one
+  # SNP per locus (thin_per_locus, below), so a locus is kept if any of its SNPs passes.
+  # Gradient forest (filtered.vcf.gz) has no MAF or missingness filter: a MAF cut-off
+  # could remove alleles confined to a few small populations, and gradient forest leaves
+  # out SNPs without signal (R^2 <= 0); only SNPs in the model are tested.
+  # The PCA and ADMIXTURE use filtered_structure.vcf.gz.
+  structure_maf: 0.02         # same for every species; 0 = no MAF filter
+
+# One SNP per locus: in de novo RAD-seq VCFs the ID column is the RAD locus (CHROM is a
+# placeholder), and SNPs on one locus are linked. true = keep the first SNP of each ID
+# that passes the filter. VCFs with no IDs ('.') or a unique ID per SNP are unchanged.
+# To use every SNP: sbatch run_slurm.sh --no-thinning (or --config thin_per_locus=false);
+# results go to <outdir>_no_thinning.
+thin_per_locus: true
 
 pca:
   # Genotype PCA (results/<species>/pca/; population structure and sample QC, not used
@@ -85,8 +99,8 @@ pca:
 
 admixture:
   # ADMIXTURE ancestry proportions (results/<species>/admixture/; population structure,
-  # not used by gradient forest). Same individuals and SNPs as the genotype PCA (no MAF,
-  # missingness or LD filter). ADMIXTURE is run `replicates` times (different seeds) at
+  # not used by gradient forest). Same individuals and SNPs as the genotype PCA (the SNP
+  # filter under genotypes, with structure_maf). ADMIXTURE is run `replicates` times (different seeds) at
   # every K from k_min to k_max with cv_folds-fold cross-validation; the K with the
   # lowest mean CV error is selected. pong groups the replicate runs at each K into
   # modes (runs whose clusters match with similarity > pong_sim_threshold); K counts as

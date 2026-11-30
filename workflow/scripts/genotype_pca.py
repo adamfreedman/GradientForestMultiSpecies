@@ -4,8 +4,9 @@
 Individuals: every VCF sample that maps to a population with coordinates
 (qc/sample_pop.tsv), including populations later dropped from the gradient
 forest model for having too few individuals (column in_gf_model).
-SNPs: biallelic SNPs whose genotypes vary among those individuals. No MAF or missingness
-filter.
+SNPs: those of the PCA/ADMIXTURE set (filter_snps.py: no singletons, MAF >=
+genotypes.structure_maf, then one SNP per locus by default) whose genotypes vary among
+those individuals. No missingness filter.
 
 Each SNP is centred on twice its allele frequency and scaled by
 sqrt(2p(1 - p)) (Patterson et al. 2006, as in EIGENSOFT and PLINK); missing
